@@ -165,38 +165,20 @@ resource "azurerm_monitor_diagnostic_setting" "lacework" {
 data "azurerm_subscription" "primary" {}
 data "azurerm_subscriptions" "available" {}
 
-# centralized storage account, we only need a single role to read from a single storage account
-resource "azurerm_role_definition" "lacework" {
-  name        = "${var.prefix}-role-${random_id.uniq.hex}"
-  description = "Used by Lacework to monitor Activity Logs"
-  scope       = "${data.azurerm_subscription.primary.id}/resourceGroups/${local.storage_account_resource_group_name}"
-
-  assignable_scopes = [
-    "${data.azurerm_subscription.primary.id}/resourceGroups/${local.storage_account_resource_group_name}"
-  ]
-
-  permissions {
-    actions = [
-      "Microsoft.Resources/subscriptions/resourceGroups/read",
-      "Microsoft.Storage/storageAccounts/read",
-      "Microsoft.Storage/storageAccounts/blobServices/containers/read",
-      "Microsoft.Storage/storageAccounts/queueServices/queues/read",
-      "Microsoft.EventGrid/eventSubscriptions/read",
-      "Microsoft.Storage/storageAccounts/listkeys/action"
-    ]
-
-    data_actions = [
-      "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read",
-      "Microsoft.Storage/storageAccounts/queueServices/queues/messages/read",
-      "Microsoft.Storage/storageAccounts/queueServices/queues/messages/delete"
-    ]
-  }
-}
-
+# Lacework reads the queue and the log blobs of the centralized storage account. Built-in roles only:
+# Azure Storage often does not apply a role definition created in the same run, and then denies
+# the service principal on the queue (AuthorizationPermissionMismatch) until another role change
+# is made in the subscription.
 resource "azurerm_role_assignment" "lacework" {
-  role_definition_id = azurerm_role_definition.lacework.role_definition_resource_id
-  principal_id       = local.service_principal_id
-  scope              = "${data.azurerm_subscription.primary.id}/resourceGroups/${local.storage_account_resource_group_name}"
+  for_each = toset([
+    "Storage Blob Data Reader",
+    "Storage Queue Data Message Processor",
+    "Storage Queue Data Reader",
+  ])
+
+  role_definition_name = each.value
+  principal_id         = local.service_principal_id
+  scope                = "${data.azurerm_subscription.primary.id}/resourceGroups/${local.storage_account_resource_group_name}"
 }
 
 # Lacework names each subscription's Activity Logs from the subscriptions this service principal can list;
