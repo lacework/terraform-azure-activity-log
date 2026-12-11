@@ -12,9 +12,15 @@ It configures a Diagnostic Setting that puts logs in an storage account, from wh
 
 v4 requires azurerm `>= 5.1, < 6.0` (5.0.x cannot migrate the storage queue state written by v3).
 
-1. Run `terraform init -upgrade`, then `terraform plan`. Expect `azurerm_storage_account_queue_properties.lacework` to be added and 0 to destroy.
+1. Run `terraform init -upgrade`, then `terraform plan`. Expect `azurerm_storage_account_queue_properties.lacework` to be added. The only resources to destroy are the custom storage role and its assignment (see [Storage access](#storage-access)).
 2. azurerm 5.x no longer registers Resource Providers by default. Register `Microsoft.EventGrid`, `Microsoft.Network`, `Microsoft.Storage` and `microsoft.insights` in the subscription, or list them (exact casing) in the provider's `resource_providers_to_register`.
 3. With `use_existing_storage_account = true`, `storage_account_resource_group` must match the resource group's exact casing in Azure. Otherwise the plan replaces `azurerm_storage_queue.lacework`; fix the casing before applying.
+
+## Storage access
+
+The module gives the service principal three built-in roles on the resource group of the storage account: `Storage Blob Data Reader`, `Storage Queue Data Message Processor` and `Storage Queue Data Reader`. Lacework uses them to read the log blobs and to read and delete the queue messages.
+
+Versions up to v4.1.0 created a custom role for this. When you upgrade, `terraform plan` shows that role and its assignment destroyed and three role assignments added (3 to add, 2 to destroy). Azure can take up to 10 minutes to apply the new assignments. Until then Lacework can be denied on the queue and the log blobs; messages stay in the queue while the queue is denied.
 
 ## Subscription names
 
@@ -57,7 +63,6 @@ The identity running Terraform needs permission to create role definitions and r
 | [azurerm_resource_group.lacework](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/resource_group) | resource |
 | [azurerm_role_assignment.lacework](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/role_assignment) | resource |
 | [azurerm_role_assignment.subscription_reader](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/role_assignment) | resource |
-| [azurerm_role_definition.lacework](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/role_definition) | resource |
 | [azurerm_role_definition.subscription_reader](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/role_definition) | resource |
 | [azurerm_storage_account.lacework](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/storage_account) | resource |
 | [azurerm_storage_account_network_rules.lacework](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/storage_account_network_rules) | resource |
